@@ -18,7 +18,7 @@
 ## 設定
 
 1. 在 `public/config.js` 填入 Google OAuth 用戶端 ID（`clientId`）。
-2. 要新增受邀者，先執行 `printf %s 'name@gmail.com' | sha256sum`，再把結果加進 `allowedEmailHashes`，並在雲端硬碟把「記帳」資料夾分享給這個帳號。
+2. 要新增受邀者，先執行 `printf %s 'you@example.com' | sha256sum`，再把結果加進 `allowedEmailHashes`，並在雲端硬碟把「記帳」資料夾分享給這個帳號。
 
 ## 本機測試
 
