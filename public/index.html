@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-Hant-TW" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f7fc">
+  <title>日常帳本｜個人記帳</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>#invos { display: none !important; }</style>
+  <script src="config.js" defer></script>
+  <script src="google-drive.js" defer></script>
+  <script src="sheets-backend.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#overview">
+      <span class="brand-icon" data-icon="wallet"></span>
+      <span><strong>日常帳本</strong><small>家庭共用</small></span>
+    </a>
+    <nav aria-label="主要導覽">
+      <a href="#overview" aria-current="page"><span data-icon="grid"></span>總覽</a>
+      <a href="#records"><span data-icon="list"></span>交易記錄</a>
+      <a href="#reports"><span data-icon="chart"></span>支出分析</a>
+    </nav>
+    <div class="sidebar-foot">
+      <button id="theme" class="theme-button" type="button" aria-pressed="false"><span data-icon="moon"></span><span>深色模式</span></button>
+      <div class="local-note"><span data-icon="shield"></span>僅限受邀成員</div>
+    </div>
+  </aside>
+
+  <main>
+    <header class="page-header">
+      <div>
+        <p class="eyebrow"><span data-icon="calendar"></span><span id="today"></span></p>
+        <h1>帳本總覽</h1>
+        <p class="subtitle">你和太太可以在各自的裝置記錄同一本帳。</p>
+      </div>
+      <div class="header-actions">
+        <button class="button secondary" id="invos" type="button" disabled>發票存摺</button>
+        <button class="button secondary" id="import" type="button" disabled>匯入備份</button>
+        <input id="backup-file" type="file" accept="application/json,.json" hidden>
+        <button class="button secondary" id="export" type="button" title="匯出全家所有月份的支出記錄" disabled><span data-icon="download"></span>匯出 CSV</button>
+        <button class="button primary" id="add" type="button" disabled><span data-icon="plus"></span>新增記錄</button>
+      </div>
+    </header>
+    <p id="sync-status" class="sync-status" role="status">正在載入共用帳本…</p>
+    <div class="book-controls">
+      <div class="book-selection">
+        <label class="field select-field">帳本範圍<select id="book-select"><option value="monthly">日常帳本</option><option value="honeymoon">蜜月</option></select></label>
+        <button class="button secondary" id="new-project" type="button" disabled>新增專案</button>
+      </div>
+      <button class="button secondary" id="project-import" type="button" disabled hidden>匯入支出 CSV</button>
+    </div>
+
+    <section id="overview" aria-labelledby="overview-title">
+      <div class="section-heading overview-heading">
+        <h2 id="overview-title">收支概覽</h2>
+        <div class="overview-controls">
+          <div class="filters person-filters" role="group" aria-label="依記帳人查看">
+            <button type="button" data-person="all" aria-pressed="true">全家合計</button>
+            <button type="button" data-person="self" aria-pressed="false">我</button>
+            <button type="button" data-person="wife" aria-pressed="false">太太</button>
+          </div>
+        </div>
+      </div>
+      <div class="date-controls">
+        <label class="field select-field date-mode-field">查看期間<select id="date-mode"><option value="month">逐月查看</option><option value="year">指定年份</option><option value="custom">自訂日期</option><option value="all" hidden disabled>全部日期</option></select></label>
+        <button class="button secondary date-button" id="current-month" type="button">本月</button>
+        <div id="month-controls" class="month-controls">
+          <div class="month-control" role="group" aria-label="選擇月份">
+            <button class="icon-button" id="prev" type="button" aria-label="上個月"><span data-icon="left"></span></button>
+            <span id="month-label" aria-live="polite"></span>
+            <button class="icon-button" id="next" type="button" aria-label="下個月"><span data-icon="right"></span></button>
+          </div>
+        </div>
+        <label class="field select-field date-year-field" id="year-control" hidden>年份<select id="view-year"></select></label>
+        <form id="view-date-form" class="view-date-form" hidden>
+          <label class="field">開始日期<input id="view-start" type="date" min="0001-01-01" max="9999-12-31" required></label>
+          <label class="field">結束日期<input id="view-end" type="date" min="0001-01-01" max="9999-12-31" required></label>
+          <button class="button secondary date-button" type="submit">套用日期</button>
+          <p id="applied-dates" class="applied-dates" role="status"></p>
+        </form>
+      </div>
+      <div class="summary-grid" id="monthly-summary">
+        <article class="card balance-card">
+          <div class="metric-label"><span class="metric-icon" data-icon="wallet"></span><span id="balance-label">本月結餘</span></div>
+          <strong class="metric-value" id="balance"></strong>
+          <span class="metric-note">收入扣除支出</span>
+        </article>
+        <article class="card income-card">
+          <div class="metric-label"><span class="metric-icon" data-icon="downLeft"></span><span id="income-label">本月收入</span></div>
+          <strong class="metric-value" id="income"></strong>
+          <span class="metric-note" id="income-note"></span>
+        </article>
+        <article class="card expense-card">
+          <div class="metric-label"><span class="metric-icon" data-icon="upRight"></span><span id="expense-label">本月支出</span></div>
+          <strong class="metric-value" id="expense"></strong>
+          <span class="metric-note" id="expense-note"></span>
+        </article>
+      </div>
+      <div class="summary-grid" id="project-summary" hidden>
+        <article class="card balance-card">
+          <div class="metric-label"><span class="metric-icon" data-icon="wallet"></span>專案總支出</div>
+          <strong class="metric-value" id="project-total"></strong>
+          <span class="metric-note" id="project-total-note"></span>
+        </article>
+        <article class="card income-card">
+          <div class="metric-label"><span class="metric-icon" data-icon="wallet"></span>我已付</div>
+          <strong class="metric-value" id="project-self"></strong>
+          <span class="metric-note" id="project-self-note"></span>
+        </article>
+        <article class="card expense-card">
+          <div class="metric-label"><span class="metric-icon" data-icon="wallet"></span>太太已付</div>
+          <strong class="metric-value" id="project-wife"></strong>
+          <span class="metric-note" id="project-wife-note"></span>
+        </article>
+      </div>
+    </section>
+
+    <section id="reports" aria-labelledby="reports-title">
+      <div class="section-heading"><h2 id="reports-title">月度分析</h2></div>
+      <div class="charts-grid" id="charts">
+        <article class="card chart-card">
+          <div class="card-heading"><span class="panel-icon" data-icon="pie"></span><div><h3>支出分類</h3><p id="donut-subtitle">各類別占本月總支出的比例</p></div></div>
+          <div class="category-view">
+            <label class="field select-field">查看分類<select id="report-category"><option value="餐飲">餐飲</option><option value="交通">交通</option><option value="購物">購物</option><option value="娛樂">娛樂</option><option value="居住">居住</option><option value="醫療">醫療</option><option value="教育">教育</option><option value="其他">其他</option></select></label>
+            <output id="category-amount" for="report-category" aria-live="polite"></output>
+          </div>
+          <div class="donut-layout">
+            <div class="donut" id="donut" aria-hidden="true"><div class="donut-center"><span>總支出</span><strong id="donut-total"></strong></div></div>
+            <ul class="legend" id="legend" aria-label="分類金額與比例"></ul>
+          </div>
+        </article>
+        <article class="card chart-card" id="trend-card">
+          <div class="card-heading"><span class="panel-icon" data-icon="chart"></span><div><h3>支出趨勢</h3><p id="trend-subtitle">以每七天為一組整理支出</p></div></div>
+          <div class="trend" id="trend" aria-label="所選期間的分段支出"></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="records" aria-labelledby="records-title">
+      <div class="section-heading records-heading">
+        <h2 id="records-title">交易記錄</h2>
+        <div class="filters" role="group" aria-label="交易清單期間">
+          <button type="button" data-record-period="week" aria-pressed="true">週</button>
+          <button type="button" data-record-period="month" aria-pressed="false">月</button>
+          <button type="button" data-record-period="custom" aria-pressed="false">自訂</button>
+        </div>
+      </div>
+      <div class="record-controls">
+        <div id="record-period-nav" class="month-control" role="group" aria-label="切換交易清單日期">
+          <button class="icon-button" id="record-prev" type="button" aria-label="上一週"><span data-icon="left"></span></button>
+          <span id="record-period-label" aria-live="polite"></span>
+          <button class="icon-button" id="record-next" type="button" aria-label="下一週"><span data-icon="right"></span></button>
+        </div>
+        <form id="record-date-form" class="view-date-form" hidden>
+          <label class="field">交易開始日期<input id="record-start" type="date" min="0001-01-01" max="9999-12-31" required></label>
+          <label class="field">交易結束日期<input id="record-end" type="date" min="0001-01-01" max="9999-12-31" required></label>
+          <button class="button secondary date-button" type="submit">套用區間</button>
+          <p id="record-applied-dates" class="applied-dates" role="status"></p>
+        </form>
+        <div class="record-controls-end">
+          <p class="records-total"><span id="records-total-label">支出總額</span> <strong id="records-total">NT$0</strong></p>
+          <div class="filters" role="group" aria-label="交易類型篩選">
+            <button type="button" data-filter="all" aria-pressed="true">全部</button>
+            <button type="button" data-filter="income" aria-pressed="false">收入</button>
+            <button type="button" data-filter="expense" aria-pressed="false">支出</button>
+          </div>
+        </div>
+      </div>
+      <div class="card record-card">
+        <table id="table">
+          <caption class="sr-only">目前檢視的交易記錄</caption>
+          <thead>
+            <tr><th scope="col">項目</th><th scope="col">分類</th><th scope="col" class="record-date-head">日期</th><th scope="col" class="amount-cell">金額</th><th scope="col" class="actions-head">操作</th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty" class="empty" hidden><span class="empty-icon" data-icon="list"></span><strong id="empty-title"></strong><p id="empty-text"></p><button id="empty-add" class="button secondary" type="button" disabled><span data-icon="plus"></span>新增記錄</button></div>
+      </div>
+    </section>
+    <footer>日常帳本 <span>·</span> 新台幣 TWD</footer>
+  </main>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="entry-form">
+      <div class="dialog-heading"><h2 id="editor-title"></h2><button class="icon-button" id="close-editor" type="button" aria-label="關閉"><span data-icon="close"></span></button></div>
+      <fieldset class="type-control"><legend class="sr-only">交易類型</legend><label><input type="radio" name="type" value="expense" checked><span data-icon="upRight"></span>支出</label><label><input type="radio" name="type" value="income"><span data-icon="downLeft"></span>收入</label></fieldset>
+      <label class="field">項目名稱<input name="title" required maxlength="80" placeholder="例如：午餐、薪資"></label>
+      <div class="field-grid"><label class="field">金額（NT$）<input name="amount" type="number" required min="1" max="999999999" step="1" inputmode="numeric" placeholder="0"></label><label class="field">日期<input name="date" type="date" required min="0001-01-01" max="9999-12-31"></label></div>
+      <div class="field-grid">
+        <label class="field select-field">分類<select name="category" required></select></label>
+        <label class="field select-field">記帳人<select name="person" required><option value="" disabled selected>請選擇</option><option value="self">我</option><option value="wife">太太</option></select></label>
+      </div>
+      <label class="field select-field">專案<select name="project"><option value="">無專案</option><option value="honeymoon">蜜月</option></select></label>
+      <div id="receipt-fields">
+        <label class="field">發票號碼（選填）<input name="invoice" maxlength="16" placeholder="例如 AB12345678" autocomplete="off" autocapitalize="characters"></label>
+        <label class="field">發票照片（選填）<input name="photo" type="file" accept="image/*"></label>
+        <div class="receipt-previews">
+          <button id="editor-old-photo" class="button secondary" type="button" hidden>看原照片</button>
+          <label class="receipt-choice" id="remove-photo-label" hidden><input name="removePhoto" type="checkbox">移除原照片</label>
+          <button id="editor-new-photo" class="receipt-thumbnail" type="button" aria-label="放大新照片" hidden><img id="new-photo-preview" alt="新選擇的發票照片"></button>
+        </div>
+        <p class="form-error" id="receipt-file-error" role="alert" hidden></p>
+        <section class="receipt-matches" id="receipt-matches" aria-labelledby="receipt-matches-title" hidden>
+          <h3 id="receipt-matches-title">可能已記過</h3>
+          <div id="receipt-match-list"></div>
+        </section>
+      </div>
+      <p id="editor-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="button" id="cancel-editor" class="button secondary">取消</button><button type="submit" id="save-record" class="button primary">儲存記錄</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="receipt-viewer" class="receipt-viewer" aria-labelledby="receipt-view-title">
+    <div class="dialog-heading"><h2 id="receipt-view-title">發票照片</h2><button id="close-receipt-view" class="icon-button" type="button" aria-label="關閉照片"><span data-icon="close"></span></button></div>
+    <p id="receipt-view-error" class="form-error" role="alert" hidden>無法開啟發票照片，請重新開啟記錄。</p>
+    <div class="receipt-image-area"><img id="receipt-view-image" alt="發票照片"></div>
+    <div class="dialog-actions"><button id="receipt-zoom" class="button secondary" type="button" aria-pressed="false">放大照片</button></div>
+  </dialog>
+
+  <dialog class="import-dialog" id="project-import-dialog" aria-labelledby="project-import-title">
+    <form id="project-import-form">
+      <div class="dialog-heading"><h2 id="project-import-title">匯入專案支出</h2><button class="icon-button" id="close-project-import" type="button" aria-label="關閉"><span data-icon="close"></span></button></div>
+      <p class="import-help" id="csv-import-help">請選擇 UTF-8 CSV，欄位使用「日期、項目、分類、金額（TWD）」。分類欄可留空，等預覽時補選。</p>
+      <label class="field select-field">這批的記帳人<select name="person" required><option value="" disabled selected>請選擇</option><option value="self">我</option><option value="wife">太太</option></select></label>
+      <label class="field select-field">專案<select name="project"><option value="">無專案</option><option value="honeymoon">蜜月</option></select></label>
+      <label class="field" id="csv-file-field">CSV 檔案<input name="csv" type="file" accept=".csv,text/csv" required></label>
+      <div id="invos-fields" hidden>
+        <label class="field">發票存摺唯讀金鑰<input name="invosKey" type="password" autocomplete="off" spellcheck="false"></label>
+        <p class="import-help">已綁定這位記帳人可留空，或從發票存摺 App 的「個人設定 → 隱私與通知 → 我的金鑰」取得唯讀金鑰。</p>
+        <details class="invoice-auto">
+          <summary>自動入帳設定</summary>
+          <p class="import-help">啟用後，這個帳號的金鑰會加密儲存。「立即同步」會從啟用日起讀取新發票，並自動分類入帳。疑似重複可用下方的匯入預覽確認。</p>
+          <p id="invoice-auto-status" class="import-help" role="status"></p>
+          <div class="receipt-previews">
+            <button type="button" class="button primary" id="invoice-auto-enable">啟用自動入帳</button>
+            <button type="button" class="button secondary" id="invoice-auto-run" hidden>立即同步</button>
+            <button type="button" class="button secondary" id="invoice-auto-disable" hidden>解除連結</button>
+          </div>
+        </details>
+        <label class="field select-field">發票範圍<select name="invoiceRange"><option value="half">近半年</option><option value="year">近一年</option><option value="custom">自訂日期</option><option value="page">單一期別與頁碼</option></select></label>
+        <div class="field-grid" id="invos-date-fields" hidden><label class="field">開始日期<input name="invoiceStart" type="date" min="1912-01-01" disabled></label><label class="field">結束日期<input name="invoiceEnd" type="date" min="1912-01-01" disabled></label></div>
+        <div class="field-grid" id="invos-period-fields" hidden><label class="field">發票期別<input name="period" inputmode="numeric" maxlength="5" placeholder="例如 11512" disabled></label><label class="field">頁碼<input name="page" type="number" min="1" max="999" value="1" disabled></label></div>
+        <div class="receipt-previews invos-load"><button id="load-invos" class="button secondary" type="button">一鍵讀取並比對</button><button id="refresh-invos" class="button secondary" type="button" hidden>重新讀取</button></div>
+        <p class="import-help" id="invos-page-info" role="status"></p>
+      </div>
+      <p id="project-import-error" class="form-error" role="alert" hidden></p>
+      <fieldset id="project-preview" class="project-preview" hidden>
+        <legend>匯入預覽</legend>
+        <p class="import-help">疑似重複會預先取消勾選。確認是另一筆支出時，可以手動勾選。</p>
+        <label class="receipt-choice"><input type="checkbox" id="hide-import-duplicates">隱藏疑似重複</label>
+        <div class="receipt-previews" id="invos-selection" hidden>
+          <button type="button" class="button secondary" id="select-invos">全選可匯入</button>
+          <button type="button" class="button secondary" id="clear-invos">取消全選</button>
+          <span class="import-help" id="invos-selection-count" role="status"></span>
+        </div>
+        <ul id="project-preview-rows" class="preview-rows"></ul>
+      </fieldset>
+      <div class="dialog-actions"><button type="button" id="cancel-project-import" class="button secondary">取消</button><button type="submit" id="save-project-import" class="button primary" disabled>確認匯入</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="project-editor" aria-labelledby="project-editor-title">
+    <form id="new-project-form">
+      <div class="dialog-heading"><h2 id="project-editor-title">新增專案</h2></div>
+      <label class="field">專案名稱<input name="projectName" required maxlength="40" autocomplete="off" placeholder="例如 日本旅遊"></label>
+      <p id="project-editor-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="button secondary" id="cancel-new-project" type="button">取消</button><button class="button primary" id="save-new-project" type="submit">建立專案</button></div>
+    </form>
+  </dialog>
+  <dialog id="confirmation" aria-labelledby="confirmation-title" aria-describedby="confirmation-text">
+    <form method="dialog">
+      <div class="dialog-heading"><h2 id="confirmation-title">刪除記錄？</h2></div><p id="confirmation-text"></p>
+      <div class="dialog-actions"><button class="button secondary" value="cancel" autofocus>取消</button><button class="button danger" value="delete">確認刪除</button></div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" hidden><span data-icon="check"></span><span id="toast-text"></span></div>
+</body>
+</html>
