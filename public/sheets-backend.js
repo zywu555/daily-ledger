@@ -70,13 +70,16 @@
     return String(value ?? '').trim();
   }
   const orNull = (value) => (value === '' || value == null ? null : String(value));
+  // Keep real line breaks from the sheet; only normalize Windows/Mac newlines so later writes stay stable.
+  const sheetTitle = (value) => String(value ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const normalizeTitle = (value) => sheetTitle(value).trim();
 
   function fromRow(values, row) {
     const cell = Object.fromEntries(columns.map((name, index) => [name, values[index] ?? '']));
     if (!cell.id) return null;
     return {
       row,
-      id: String(cell.id), title: String(cell.title), type: String(cell.type), category: String(cell.category),
+      id: String(cell.id), title: sheetTitle(cell.title), type: String(cell.type), category: String(cell.category),
       amount: Number(cell.amount), date: dateText(cell.date), person: orNull(cell.person), project: orNull(cell.project),
       invoice: orNull(cell.invoice_number), photo: orNull(cell.receipt_photo),
       order: Number(cell.created_order) || 0, revision: Number(cell.revision) || 1,
@@ -105,7 +108,7 @@
     const { type, title, category, amount, date, person, project, invoice, order } = record;
     if (type !== 'expense' && type !== 'income') return false;
     const categories = type === 'expense' ? expenseCategories : incomeCategories;
-    if (typeof title !== 'string' || !title.trim() || title.length > 80 || !categories.has(category)) return false;
+    if (typeof title !== 'string' || !normalizeTitle(title) || normalizeTitle(title).length > 500 || !categories.has(category)) return false;
     if (!Number.isInteger(amount) || amount < 1 || amount > 999999999) return false;
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith('0000')) return false;
     if (!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) return false;
@@ -141,14 +144,14 @@
     const records = await readRecords();
     const existing = records.find((record) => record.id === data.id);
     if (existing) {
-      const same = existing.title === title.trim() && existing.type === type && existing.category === category && existing.amount === amount &&
+      const same = existing.title === normalizeTitle(title) && existing.type === type && existing.category === category && existing.amount === amount &&
         existing.date === date && existing.person === person && existing.project === project && existing.invoice === invoice;
       if (same) return { status: 201, data: publicRecord(existing) };
       invoiceConflict(records, date, invoice, data.id);
       throw new ApiError(409, '這個新增操作已處理。請重新開啟新增視窗。');
     }
     invoiceConflict(records, date, invoice, data.id);
-    const record = { id: data.id, title: title.trim(), type, category, amount, date, person, project, invoice, photo: null, order: Date.now(), revision: 1 };
+    const record = { id: data.id, title: normalizeTitle(title), type, category, amount, date, person, project, invoice, photo: null, order: Date.now(), revision: 1 };
     await appendRows(TAB.records, [toRow(record)]);
     return { status: 201, data: record };
   }
@@ -168,7 +171,7 @@
     invoiceConflict(records, date, invoice, id);
     if (!record) throw stale();
     const updated = {
-      ...record, title: title.trim(), type, category, amount, date, person,
+      ...record, title: normalizeTitle(title), type, category, amount, date, person,
       project: Object.hasOwn(data, 'project') ? project ?? null : record.project, invoice, revision: record.revision + 1,
     };
     await writeRow(TAB.records, record.row, toRow(updated));
@@ -231,7 +234,7 @@
       if (ids.has(id) || (invoiceKey && invoices.has(invoiceKey))) continue;
       ids.add(id);
       if (invoiceKey) invoices.add(invoiceKey);
-      rows.push(toRow({ id, title: title.trim(), type, category, amount, date, person: person ?? null, project: project ?? null, invoice: invoice ?? null, photo: null, order, revision: 1 }));
+      rows.push(toRow({ id, title: normalizeTitle(title), type, category, amount, date, person: person ?? null, project: project ?? null, invoice: invoice ?? null, photo: null, order, revision: 1 }));
     }
     await appendRows(TAB.records, rows);
     return { status: 200, data: { added: rows.length, skipped: backup.records.length - rows.length } };

@@ -82,7 +82,7 @@ function parseExpenseCsv(text) {
       throw new Error(`第 ${i + 1} 筆 CSV 列的日期有誤，請使用 YYYY-MM-DD。`);
     }
     const title = value(titleColumn);
-    if (!title || title.length > 80) throw new Error(`第 ${i + 1} 筆 CSV 列的項目名稱須為 1 至 80 個字元。`);
+    if (!title || title.length > 500) throw new Error(`第 ${i + 1} 筆 CSV 列的項目名稱須為 1 至 500 個字元。`);
     const moneyText = value(amountColumn).normalize('NFKC').replace(/^(?:NT\$|TWD|\$)\s*/i, '');
     const amount = Number(moneyText.replaceAll(',', ''));
     if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.0+)?$/.test(moneyText) || !Number.isSafeInteger(amount) || amount < 1 || amount > 999999999) {
