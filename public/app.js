@@ -492,23 +492,73 @@ function normalizeRecordTitle(value) {
   return String(value ?? '').replace(/\r\n?/g, '\n').trim();
 }
 
+function trailingParenGroup(text) {
+  const value = String(text ?? '').trimEnd();
+  const close = value.at(-1);
+  const open = close === '）' ? '（' : close === ')' ? '(' : '';
+  if (!open) return null;
+  let depth = 0;
+  for (let index = value.length - 1; index >= 0; index -= 1) {
+    const character = value[index];
+    if (character === close) depth += 1;
+    else if (character === open) {
+      depth -= 1;
+      if (depth === 0) {
+        const shop = value.slice(0, index).trimEnd();
+        const note = value.slice(index);
+        return shop ? { shop, note } : null;
+      }
+    }
+  }
+  return null;
+}
+
+function looksLikeShopNote(note) {
+  const inner = String(note ?? '').slice(1, -1);
+  return /匯率|刷卡|現金|信用卡|悠遊卡|轉帳|付款|支付|\b[A-Za-z]{3}\b|\d/.test(inner);
+}
+
+function splitShopNote(shopLine) {
+  const text = String(shopLine ?? '').trim();
+  if (!text) return { shop: '', note: '' };
+  const groups = [];
+  let remaining = text;
+  while (true) {
+    const taken = trailingParenGroup(remaining);
+    if (!taken) break;
+    groups.unshift(taken);
+    remaining = taken.shop;
+  }
+  if (!groups.length) return { shop: text, note: '' };
+  let noteIndex = -1;
+  for (let index = groups.length - 1; index >= 0; index -= 1) {
+    if (looksLikeShopNote(groups[index].note)) {
+      noteIndex = index;
+      break;
+    }
+  }
+  if (noteIndex < 0) return { shop: text, note: '' };
+  return { shop: groups[noteIndex].shop || text, note: groups[noteIndex].note };
+}
+
 function parseRecordTitle(title) {
   const text = normalizeRecordTitle(title);
-  if (!text) return { shop: '', details: [] };
+  if (!text) return { shop: '', note: '', details: [] };
   if (text.includes('\n')) {
     const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
-    return { shop: lines[0] ?? '', details: lines.slice(1) };
+    return { ...splitShopNote(lines[0] ?? ''), details: lines.slice(1) };
   }
   const pipeIndex = text.search(/[｜|]/);
   if (pipeIndex >= 0) {
-    const shop = text.slice(0, pipeIndex).trim();
+    const shopLine = text.slice(0, pipeIndex).trim();
     const rest = text.slice(pipeIndex + 1).trim();
     const details = !rest ? [] : rest.includes('、')
       ? rest.split('、').map((item) => item.trim()).filter(Boolean)
       : [rest];
-    return { shop: shop || text, details };
+    const parsedShop = splitShopNote(shopLine || text);
+    return { shop: parsedShop.shop || text, note: parsedShop.note, details };
   }
-  return { shop: text, details: [] };
+  return { ...splitShopNote(text), details: [] };
 }
 
 function splitDetailPrice(line) {
@@ -516,8 +566,14 @@ function splitDetailPrice(line) {
   return match ? { label: match[1], price: `${match[2]} ${match[3]}` } : null;
 }
 
+function recordShopMarkup(shop, note, shopTag = 'span') {
+  const shopHtml = `<${shopTag} class="record-shop">${escapeText(shop)}</${shopTag}>`;
+  return note ? `${shopHtml}<span class="record-shop-note">${escapeText(note)}</span>` : shopHtml;
+}
+
 function recordLabel(title) {
-  return parseRecordTitle(title).shop || normalizeRecordTitle(title).replace(/\s+/g, ' ');
+  const parsed = parseRecordTitle(title);
+  return [parsed.shop, parsed.note].filter(Boolean).join(' ') || normalizeRecordTitle(title).replace(/\s+/g, ' ');
 }
 
 function recordDetailsMarkup(id, details) {
@@ -583,7 +639,8 @@ function renderTable(records, range) {
     const { id, type, title, category, date, amount, person, project, photo } = record;
     const itemIcon = categories[type][category][0];
     const parsed = parseRecordTitle(title);
-    const safeShop = escapeText(parsed.shop);
+    const shopMarkup = recordShopMarkup(parsed.shop, parsed.note);
+    const cardShopMarkup = recordShopMarkup(parsed.shop, parsed.note, 'strong');
     const safeLabel = escapeText(recordLabel(title));
     const safeId = escapeText(id ?? '');
     const actions = `<button class="record-action edit-record" type="button" data-action="edit" data-id="${safeId}" aria-label="修改 ${safeLabel}">${icon('edit')}修改</button><button class="record-action delete-record" type="button" data-action="delete" data-id="${safeId}" aria-label="刪除 ${safeLabel}">${icon('trash')}刪除</button>`;
@@ -594,8 +651,8 @@ function renderTable(records, range) {
     const photoButton = photo ? `<button class="record-receipt" type="button" data-action="photo" data-id="${safeId}" aria-label="看發票 ${safeLabel}">看發票</button>` : '';
     const details = recordDetailsMarkup(id ?? '', parsed.details);
     const amountText = `${type === 'income' ? '+' : '−'}${formatMoney(amount)}`;
-    const tableRow = `<tr><td class="index-cell">${index + 1}</td><td class="item-cell"><div class="record-item"><span class="record-icon" data-icon="${itemIcon}">${icon(itemIcon)}</span><div class="record-copy"><span class="record-shop">${safeShop}</span>${details}<span class="record-person">${personLabel}${projectLabel}</span>${photoButton}</div></div></td><td><span class="category-chip">${category}</span></td><td class="date-cell" title="${date}">${dateLabel}</td><td class="amount-cell amount-${type}">${amountText}</td><td class="actions-cell">${actions}</td></tr>`;
-    const card = `<article class="record-entry"><div class="record-entry-top"><span class="record-index">#${index + 1}</span><span class="record-icon" data-icon="${itemIcon}">${icon(itemIcon)}</span><strong class="record-shop">${safeShop}</strong><span class="amount-cell amount-${type}">${amountText}</span></div><div class="record-entry-meta"><span class="date-cell" title="${date}">${dateLabel}</span><span class="category-chip">${category}</span><span class="record-person">${personLabel}${projectLabel}</span>${photoButton}<div class="record-entry-actions">${actions}</div></div>${details}</article>`;
+    const tableRow = `<tr><td class="index-cell">${index + 1}</td><td class="item-cell"><div class="record-item"><span class="record-icon" data-icon="${itemIcon}">${icon(itemIcon)}</span><div class="record-copy">${shopMarkup}${details}<span class="record-person">${personLabel}${projectLabel}</span>${photoButton}</div></div></td><td><span class="category-chip">${category}</span></td><td class="date-cell" title="${date}">${dateLabel}</td><td class="amount-cell amount-${type}">${amountText}</td><td class="actions-cell">${actions}</td></tr>`;
+    const card = `<article class="record-entry"><div class="record-entry-top"><span class="record-index">#${index + 1}</span><span class="record-icon" data-icon="${itemIcon}">${icon(itemIcon)}</span><div class="record-heading">${cardShopMarkup}</div><span class="amount-cell amount-${type}">${amountText}</span></div><div class="record-entry-meta"><span class="date-cell" title="${date}">${dateLabel}</span><span class="category-chip">${category}</span><span class="record-person">${personLabel}${projectLabel}</span>${photoButton}<div class="record-entry-actions">${actions}</div></div>${details}</article>`;
     return { tableRow, card };
   });
   $('#rows').innerHTML = rendered.map(({ tableRow }) => tableRow).join('');
