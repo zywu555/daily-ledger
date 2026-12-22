@@ -158,6 +158,9 @@ td { font-size: .89rem; }
 .record-item { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .record-copy { min-width: 0; flex: 1; }
 .record-title, .record-shop { font-weight: 750; overflow-wrap: anywhere; }
+.record-heading { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.record-copy .record-shop, .record-copy .record-shop-note, .record-heading .record-shop, .record-heading .record-shop-note { display: block; max-width: 100%; }
+.record-shop-note { margin-top: 2px; font-weight: 700; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; text-align: left; }
 .record-person { display: block; margin-top: 3px; color: var(--muted); font-size: .76rem; }
 .index-head, .index-cell { width: 1%; white-space: nowrap; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .item-cell { min-width: 240px; }
@@ -175,7 +178,7 @@ td { font-size: .89rem; }
 .record-entry:last-child { border-bottom: 0; }
 .record-entry-top { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: start; gap: 8px; }
 .record-index { color: var(--muted); font-weight: 750; font-variant-numeric: tabular-nums; padding-top: 2px; }
-.record-entry-top .record-shop { font-size: 1rem; line-height: 1.35; }
+.record-entry-top .record-shop, .record-entry-top .record-shop-note { font-size: 1rem; line-height: 1.35; }
 .record-entry-top .amount-cell { padding-top: 1px; }
 .record-entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 8px; }
 .record-entry-meta .record-person { display: inline; margin: 0; }
