@@ -8,6 +8,7 @@
 - 資料位置：雲端硬碟「26 - 【AI 網站資料】/記帳」
   - 試算表「記帳」：
     - `帳目` 分頁：id, title, type, category, amount, date, person, project, invoice_number, receipt_photo, created_order, revision
+    - `title` 最多 500 字，可含換行：第一行店名，之後每行一項明細（可含數量與單價）。讀寫試算表時會保留 `\n`。
     - `專案` 分頁：id, name
     - `已忽略發票` 分頁：date, invoice
     - `發票同步` 分頁：給之後的 Apps Script 排程用

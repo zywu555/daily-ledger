@@ -59,6 +59,10 @@ const reportCategory = $('#report-category');
 const recordTable = $('#table');
 const recordToolbar = $('.record-controls');
 const recordHeaders = [...recordTable.tHead.rows[0].cells];
+const recordCards = $('#record-cards');
+const expandedRecordIds = new Set();
+const DETAIL_PREVIEW_LIMIT = 3;
+const TITLE_LIMIT = 500;
 let focusReturn;
 let editingRecord;
 let draftId;
@@ -484,24 +488,71 @@ function escapeText(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 }
 
+function normalizeRecordTitle(value) {
+  return String(value ?? '').replace(/\r\n?/g, '\n').trim();
+}
+
+function parseRecordTitle(title) {
+  const text = normalizeRecordTitle(title);
+  if (!text) return { shop: '', details: [] };
+  if (text.includes('\n')) {
+    const lines = text.split('\n').map((line) => line.trim()).filter(Boolean);
+    return { shop: lines[0] ?? '', details: lines.slice(1) };
+  }
+  const pipeIndex = text.search(/[｜|]/);
+  if (pipeIndex >= 0) {
+    const shop = text.slice(0, pipeIndex).trim();
+    const rest = text.slice(pipeIndex + 1).trim();
+    const details = !rest ? [] : rest.includes('、')
+      ? rest.split('、').map((item) => item.trim()).filter(Boolean)
+      : [rest];
+    return { shop: shop || text, details };
+  }
+  return { shop: text, details: [] };
+}
+
+function splitDetailPrice(line) {
+  const match = String(line).match(/^(.*\S)\s+(\d+(?:[.,]\d+)?)\s+([A-Za-z]{3})$/);
+  return match ? { label: match[1], price: `${match[2]} ${match[3]}` } : null;
+}
+
+function recordLabel(title) {
+  return parseRecordTitle(title).shop || normalizeRecordTitle(title).replace(/\s+/g, ' ');
+}
+
+function recordDetailsMarkup(id, details) {
+  if (!details.length) return '';
+  const expanded = expandedRecordIds.has(id);
+  const visible = expanded || details.length <= DETAIL_PREVIEW_LIMIT ? details : details.slice(0, DETAIL_PREVIEW_LIMIT);
+  const items = visible.map((line) => {
+    const priced = splitDetailPrice(line);
+    if (!priced) return `<li class="record-detail-line"><span class="record-detail-text">${escapeText(line)}</span></li>`;
+    return `<li class="record-detail-line"><span class="record-detail-text">${escapeText(priced.label)}</span><span class="record-detail-price">${escapeText(priced.price)}</span></li>`;
+  }).join('');
+  const toggle = details.length > DETAIL_PREVIEW_LIMIT
+    ? `<button class="record-details-toggle" type="button" data-action="toggle-details" data-id="${escapeText(id)}" aria-expanded="${expanded}">${expanded ? '收合' : `展開全部（共 ${details.length} 項）`}</button>`
+    : '';
+  return `<div class="record-details"><span class="record-details-label">明細</span><div class="record-details-body"><ul class="record-detail-list">${items}</ul>${toggle}</div></div>`;
+}
+
 function alignRecordControls() {
   const widths = recordHeaders.map((header) => header.getBoundingClientRect().width);
-  if (!widths[2] || !widths[3]) {
+  if (recordTable.hidden || getComputedStyle(recordTable).display === 'none' || !widths[3] || !widths[4]) {
     recordToolbar.classList.remove('columns-aligned');
     return;
   }
-  const datePadding = parseFloat(getComputedStyle(recordHeaders[2]).paddingLeft);
-  const amountPadding = parseFloat(getComputedStyle(recordHeaders[3]).paddingRight);
+  const datePadding = parseFloat(getComputedStyle(recordHeaders[3]).paddingLeft);
+  const amountPadding = parseFloat(getComputedStyle(recordHeaders[4]).paddingRight);
   const labelWidth = $('#records-total-label').getBoundingClientRect().width;
   const totalWidth = $('#records-total').getBoundingClientRect().width;
   const filtersWidth = $('.record-controls-end .filters').getBoundingClientRect().width;
-  const labelGap = widths[2] + widths[3] - datePadding - labelWidth - amountPadding - totalWidth;
-  const filtersGap = widths[4] + amountPadding - filtersWidth;
+  const labelGap = widths[3] + widths[4] - datePadding - labelWidth - amountPadding - totalWidth;
+  const filtersGap = widths[5] + amountPadding - filtersWidth;
   const toolbar = recordToolbar.getBoundingClientRect();
   const firstColumn = recordHeaders[0].getBoundingClientRect();
-  const lastColumn = recordHeaders[4].getBoundingClientRect();
+  const lastColumn = recordHeaders[5].getBoundingClientRect();
   const dateControls = recordPeriod === 'custom' ? $('#record-date-form') : $('#record-period-nav');
-  const wideDateControls = dateControls.getBoundingClientRect().width + 8 > widths[0] + widths[1];
+  const wideDateControls = dateControls.getBoundingClientRect().width + 8 > widths[0] + widths[1] + widths[2];
   const fits = labelGap >= 12 && filtersGap >= 8 && lastColumn.right <= toolbar.right + 1;
   recordToolbar.classList.toggle('columns-aligned', fits);
   if (!fits) return;
@@ -522,23 +573,33 @@ function renderTable(records, range) {
   $('#records-total').textContent = formatMoney(sum(rows.filter(({ type }) => type === totalType)));
   $('#empty').hidden = rows.length > 0;
   recordTable.hidden = rows.length === 0;
+  recordCards.hidden = rows.length === 0;
   const period = recordPeriod === 'week' ? '這週' : recordPeriod === 'month' ? '這個月' : '所選區間';
   const typeLabel = filter === 'all' ? '交易' : filter === 'income' ? '收入' : '支出';
   const showYear = recordPeriod === 'custom' || range.start.slice(0, 4) !== range.end.slice(0, 4);
   $('#empty-title').textContent = `${period}尚無${typeLabel}記錄`;
   $('#empty-text').textContent = inProject ? '可新增記錄、匯入支出 CSV，或把既有記錄加入這個專案。' : '可切換查看期間，或新增一筆記錄。';
-  $('#rows').innerHTML = rows.map(({ id, type, title, category, date, amount, person, project, photo }) => {
+  const rendered = rows.map((record, index) => {
+    const { id, type, title, category, date, amount, person, project, photo } = record;
     const itemIcon = categories[type][category][0];
-    const safeTitle = escapeText(title);
+    const parsed = parseRecordTitle(title);
+    const safeShop = escapeText(parsed.shop);
+    const safeLabel = escapeText(recordLabel(title));
     const safeId = escapeText(id ?? '');
-    const actions = `<button class="record-action edit-record" type="button" data-action="edit" data-id="${safeId}" aria-label="修改 ${safeTitle}">${icon('edit')}修改</button><button class="record-action delete-record" type="button" data-action="delete" data-id="${safeId}" aria-label="刪除 ${safeTitle}">${icon('trash')}刪除</button>`;
+    const actions = `<button class="record-action edit-record" type="button" data-action="edit" data-id="${safeId}" aria-label="修改 ${safeLabel}">${icon('edit')}修改</button><button class="record-action delete-record" type="button" data-action="delete" data-id="${safeId}" aria-label="刪除 ${safeLabel}">${icon('trash')}刪除</button>`;
     const personLabel = people.get(person) ?? '未指定';
     const projectName = projects.get(project);
     const projectLabel = !inProject && projectName ? ` · ${escapeText(projectName)}` : '';
     const dateLabel = (showYear ? date : date.slice(5)).replaceAll('-', '/');
-    const photoButton = photo ? `<button class="record-receipt" type="button" data-action="photo" data-id="${safeId}" aria-label="看發票 ${safeTitle}">看發票</button>` : '';
-    return `<tr><td><div class="record-item"><span class="record-icon" data-icon="${itemIcon}">${icon(itemIcon)}</span><div><span class="record-title">${safeTitle}</span><span class="record-person">${personLabel}${projectLabel}</span>${photoButton}</div></div></td><td><span class="category-chip">${category}</span></td><td class="date-cell" title="${date}">${dateLabel}</td><td class="amount-cell amount-${type}">${type === 'income' ? '+' : '−'}${formatMoney(amount)}</td><td class="actions-cell">${actions}</td></tr>`;
-  }).join('');
+    const photoButton = photo ? `<button class="record-receipt" type="button" data-action="photo" data-id="${safeId}" aria-label="看發票 ${safeLabel}">看發票</button>` : '';
+    const details = recordDetailsMarkup(id ?? '', parsed.details);
+    const amountText = `${type === 'income' ? '+' : '−'}${formatMoney(amount)}`;
+    const tableRow = `<tr><td class="index-cell">${index + 1}</td><td class="item-cell"><div class="record-item"><span class="record-icon" data-icon="${itemIcon}">${icon(itemIcon)}</span><div class="record-copy"><span class="record-shop">${safeShop}</span>${details}<span class="record-person">${personLabel}${projectLabel}</span>${photoButton}</div></div></td><td><span class="category-chip">${category}</span></td><td class="date-cell" title="${date}">${dateLabel}</td><td class="amount-cell amount-${type}">${amountText}</td><td class="actions-cell">${actions}</td></tr>`;
+    const card = `<article class="record-entry"><div class="record-entry-top"><span class="record-index">#${index + 1}</span><span class="record-icon" data-icon="${itemIcon}">${icon(itemIcon)}</span><strong class="record-shop">${safeShop}</strong><span class="amount-cell amount-${type}">${amountText}</span></div><div class="record-entry-meta"><span class="date-cell" title="${date}">${dateLabel}</span><span class="category-chip">${category}</span><span class="record-person">${personLabel}${projectLabel}</span>${photoButton}<div class="record-entry-actions">${actions}</div></div>${details}</article>`;
+    return { tableRow, card };
+  });
+  $('#rows').innerHTML = rendered.map(({ tableRow }) => tableRow).join('');
+  recordCards.innerHTML = rendered.map(({ card }) => card).join('');
   alignRecordControls();
 }
 
@@ -556,7 +617,7 @@ function openEditor(record, type = 'expense', range = activeDateRange()) {
   $('#editor-error').hidden = true;
   $('#editor-title').textContent = record ? '修改記錄' : '新增記錄';
   fields.type.value = record?.type ?? type;
-  fields.title.value = record?.title ?? '';
+  fields.title.value = record?.title ? normalizeRecordTitle(record.title) : '';
   fields.amount.value = record?.amount ?? '';
   const person = record ? record.person : selectedPerson;
   fields.person.value = people.has(person) ? person : '';
@@ -571,9 +632,14 @@ function openEditor(record, type = 'expense', range = activeDateRange()) {
 
 async function saveEntry(event) {
   event.preventDefault();
-  const title = fields.title.value.trim();
+  const title = normalizeRecordTitle(fields.title.value);
   if (!title) {
     fields.title.setCustomValidity('請輸入項目名稱。');
+    fields.title.reportValidity();
+    return;
+  }
+  if (title.length > TITLE_LIMIT) {
+    fields.title.setCustomValidity(`項目名稱最多 ${TITLE_LIMIT} 個字。`);
     fields.title.reportValidity();
     return;
   }
@@ -795,9 +861,16 @@ form.addEventListener('change', (event) => {
   if (event.target.name === 'type') updateCategories(fields.type.value);
 });
 fields.title.addEventListener('input', () => fields.title.setCustomValidity(''));
-$('#rows').addEventListener('click', (event) => {
+$('.record-card').addEventListener('click', (event) => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
+  if (button.dataset.action === 'toggle-details') {
+    const id = button.dataset.id;
+    if (expandedRecordIds.has(id)) expandedRecordIds.delete(id);
+    else expandedRecordIds.add(id);
+    renderRecordView();
+    return;
+  }
   const entry = savedRecords?.find(({ id }) => id === button.dataset.id);
   if (!entry) return;
   if (button.dataset.action === 'edit') openEditor(entry);
@@ -809,7 +882,7 @@ function openDeletion(entry, button) {
   deletingRecord = entry;
   focusReturn = button;
   confirmation.returnValue = 'cancel';
-  $('#confirmation-text').textContent = `這會從你們的共用帳本刪除「${entry.title}」${entry.photo ? '與附上的發票照片' : ''}。`;
+  $('#confirmation-text').textContent = `這會從你們的共用帳本刪除「${recordLabel(entry.title)}」${entry.photo ? '與附上的發票照片' : ''}。`;
   confirmation.showModal();
 }
 confirmation.addEventListener('close', async () => {

@@ -39,7 +39,7 @@ function receiptCandidateMarkup(match, allowUse = true) {
   const { record, exact } = match;
   const owner = people.get(record.person) ?? '未指定';
   const project = projects.get(record.project);
-  return `<div class="receipt-match"><span>${exact ? '發票已入帳' : '同日同金額'} · ${escapeText(record.title)} · ${formatMoney(record.amount)} · ${owner} · ${record.category}${project ? ` · ${escapeText(project)}` : ''}</span><div>${existingReceiptButtons(record, allowUse)}</div></div>`;
+  return `<div class="receipt-match"><span>${exact ? '發票已入帳' : '同日同金額'} · ${escapeText(record.title).replaceAll('\n', ' · ')} · ${formatMoney(record.amount)} · ${owner} · ${record.category}${project ? ` · ${escapeText(project)}` : ''}</span><div>${existingReceiptButtons(record, allowUse)}</div></div>`;
 }
 
 function showReceiptMatches(matches = null) {
@@ -93,7 +93,7 @@ function selectReceiptPhoto() {
 
 function openReceiptPhoto(record, localUrl) {
   receiptViewerFocus = document.activeElement;
-  $('#receipt-view-title').textContent = record ? `發票照片｜${record.title}` : '新發票照片';
+  $('#receipt-view-title').textContent = record ? `發票照片｜${recordLabel(record.title)}` : '新發票照片';
   $('#receipt-view-error').hidden = true;
   photoViewerImage.classList.remove('zoomed');
   $('#receipt-zoom').setAttribute('aria-pressed', 'false');

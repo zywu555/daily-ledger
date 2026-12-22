@@ -174,10 +174,11 @@
         <table id="table">
           <caption class="sr-only">目前檢視的交易記錄</caption>
           <thead>
-            <tr><th scope="col">項目</th><th scope="col">分類</th><th scope="col" class="record-date-head">日期</th><th scope="col" class="amount-cell">金額</th><th scope="col" class="actions-head">操作</th></tr>
+            <tr><th scope="col" class="index-head">項次</th><th scope="col">項目</th><th scope="col">分類</th><th scope="col" class="record-date-head">日期</th><th scope="col" class="amount-cell">金額</th><th scope="col" class="actions-head">操作</th></tr>
           </thead>
           <tbody id="rows"></tbody>
         </table>
+        <div id="record-cards" class="record-cards" hidden></div>
         <div id="empty" class="empty" hidden><span class="empty-icon" data-icon="list"></span><strong id="empty-title"></strong><p id="empty-text"></p><button id="empty-add" class="button secondary" type="button" disabled><span data-icon="plus"></span>新增記錄</button></div>
       </div>
     </section>
@@ -188,7 +189,8 @@
     <form id="entry-form">
       <div class="dialog-heading"><h2 id="editor-title"></h2><button class="icon-button" id="close-editor" type="button" aria-label="關閉"><span data-icon="close"></span></button></div>
       <fieldset class="type-control"><legend class="sr-only">交易類型</legend><label><input type="radio" name="type" value="expense" checked><span data-icon="upRight"></span>支出</label><label><input type="radio" name="type" value="income"><span data-icon="downLeft"></span>收入</label></fieldset>
-      <label class="field">項目名稱<input name="title" required maxlength="80" placeholder="例如：午餐、薪資"></label>
+      <label class="field">項目名稱<textarea name="title" required maxlength="500" rows="6" placeholder="第一行：店名&#10;之後每行：品名 數量 單價&#10;例如：烤豬腳 1 420 CZK"></textarea></label>
+      <p class="field-hint">可多行輸入，Enter 換行。第一行是店名（可含外幣與付款方式），之後每行一項明細，可寫品名、數量與單價。最多 500 字。</p>
       <div class="field-grid"><label class="field">金額（NT$）<input name="amount" type="number" required min="1" max="999999999" step="1" inputmode="numeric" placeholder="0"></label><label class="field">日期<input name="date" type="date" required min="0001-01-01" max="9999-12-31"></label></div>
       <div class="field-grid">
         <label class="field select-field">分類<select name="category" required></select></label>
