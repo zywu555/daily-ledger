@@ -1,0 +1,9 @@
+{
+  "name": "daily-ledger",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/detail-line.test.js",
+    "build": "node --check public/ledger-title.js && node --check public/app.js && node --check public/receipts.js && node --check public/sheets-backend.js && node --check public/google-drive.js && node --check public/project-import.js && node --check public/config.js",
+    "lint": "npm run build"
+  }
+}

@@ -167,9 +167,12 @@ td { font-size: .89rem; }
 .record-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; width: 100%; margin-top: 8px; padding: 8px 10px; background: var(--subtle); border-radius: 8px; }
 .record-details-label { color: var(--muted); font-size: .75rem; font-weight: 700; padding-top: 2px; }
 .record-details-body { min-width: 0; }
-.record-detail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.record-detail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
 .record-detail-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
-.record-detail-text { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.record-detail-bilingual { display: flex; flex-direction: column; align-items: stretch; gap: 1px; }
+.record-detail-main { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-width: 0; }
+.record-detail-text { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; color: var(--text); }
+.record-detail-original { color: var(--muted); font-size: 12px; line-height: 1.3; overflow-wrap: break-word; word-break: normal; }
 .record-detail-price { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-weight: 650; }
 .record-details-toggle { margin-top: 6px; padding: 0; border: 0; background: transparent; color: var(--accent); font-size: .78rem; font-weight: 700; }
 .record-details-toggle:hover { text-decoration: underline; }
