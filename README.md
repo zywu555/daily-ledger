@@ -25,6 +25,8 @@
 
 ```sh
 npx http-server public -p 8080   # 或任何靜態伺服器
+npm test                         # 明細列解析單元測試
+npm run build                    # 檢查前端腳本語法
 ```
 
 Google OAuth 的「已授權的 JavaScript 來源」要加上 http://localhost:8080。

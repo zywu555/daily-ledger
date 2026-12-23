@@ -561,11 +561,6 @@ function parseRecordTitle(title) {
   return { ...splitShopNote(text), details: [] };
 }
 
-function splitDetailPrice(line) {
-  const match = String(line).match(/^(.*\S)\s+(\d+(?:[.,]\d+)?)\s+([A-Za-z]{3})$/);
-  return match ? { label: match[1], price: `${match[2]} ${match[3]}` } : null;
-}
-
 function recordShopMarkup(shop, note, shopTag = 'span') {
   const shopHtml = `<${shopTag} class="record-shop">${escapeText(shop)}</${shopTag}>`;
   return note ? `${shopHtml}<span class="record-shop-note">${escapeText(note)}</span>` : shopHtml;
@@ -576,15 +571,21 @@ function recordLabel(title) {
   return [parsed.shop, parsed.note].filter(Boolean).join(' ') || normalizeRecordTitle(title).replace(/\s+/g, ' ');
 }
 
+function recordDetailLineMarkup(line) {
+  const parsed = parseDetailLine(line);
+  const price = parsed.price ? `<span class="record-detail-price">${escapeText(parsed.price)}</span>` : '';
+  if (parsed.original) {
+    return `<li class="record-detail-line record-detail-bilingual"><div class="record-detail-main"><span class="record-detail-text">${escapeText(parsed.primary)}</span>${price}</div><span class="record-detail-original">${escapeText(parsed.original)}</span></li>`;
+  }
+  if (!parsed.price) return `<li class="record-detail-line"><span class="record-detail-text">${escapeText(parsed.primary)}</span></li>`;
+  return `<li class="record-detail-line"><span class="record-detail-text">${escapeText(parsed.primary)}</span>${price}</li>`;
+}
+
 function recordDetailsMarkup(id, details) {
   if (!details.length) return '';
   const expanded = expandedRecordIds.has(id);
   const visible = expanded || details.length <= DETAIL_PREVIEW_LIMIT ? details : details.slice(0, DETAIL_PREVIEW_LIMIT);
-  const items = visible.map((line) => {
-    const priced = splitDetailPrice(line);
-    if (!priced) return `<li class="record-detail-line"><span class="record-detail-text">${escapeText(line)}</span></li>`;
-    return `<li class="record-detail-line"><span class="record-detail-text">${escapeText(priced.label)}</span><span class="record-detail-price">${escapeText(priced.price)}</span></li>`;
-  }).join('');
+  const items = visible.map((line) => recordDetailLineMarkup(line)).join('');
   const toggle = details.length > DETAIL_PREVIEW_LIMIT
     ? `<button class="record-details-toggle" type="button" data-action="toggle-details" data-id="${escapeText(id)}" aria-expanded="${expanded}">${expanded ? '收合' : `展開全部（共 ${details.length} 項）`}</button>`
     : '';

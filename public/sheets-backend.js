@@ -334,6 +334,6 @@
 
   GDrive.start('日常帳本', async () => {
     await locate();
-    for (const src of ['app.js', 'project-import.js', 'receipts.js']) await loadScript(src);
+    for (const src of ['ledger-title.js', 'app.js', 'project-import.js', 'receipts.js']) await loadScript(src);
   });
 })();
