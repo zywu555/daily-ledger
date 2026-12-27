@@ -62,7 +62,7 @@ const recordHeaders = [...recordTable.tHead.rows[0].cells];
 const recordCards = $('#record-cards');
 const expandedRecordIds = new Set();
 const DETAIL_PREVIEW_LIMIT = 3;
-const TITLE_LIMIT = 500;
+const TITLE_LIMIT = 1000;
 let focusReturn;
 let editingRecord;
 let draftId;

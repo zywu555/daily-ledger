@@ -108,7 +108,7 @@
     const { type, title, category, amount, date, person, project, invoice, order } = record;
     if (type !== 'expense' && type !== 'income') return false;
     const categories = type === 'expense' ? expenseCategories : incomeCategories;
-    if (typeof title !== 'string' || !normalizeTitle(title) || normalizeTitle(title).length > 500 || !categories.has(category)) return false;
+    if (typeof title !== 'string' || !normalizeTitle(title) || normalizeTitle(title).length > 1000 || !categories.has(category)) return false;
     if (!Number.isInteger(amount) || amount < 1 || amount > 999999999) return false;
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith('0000')) return false;
     if (!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) return false;
